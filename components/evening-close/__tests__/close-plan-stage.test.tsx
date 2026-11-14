@@ -358,10 +358,27 @@ describe("ClosePlanStage — line details", () => {
     expect(commitPlanMock).toHaveBeenCalledWith(expect.objectContaining({ lines: expect.arrayContaining([expect.objectContaining({ id: "t2", area: null, startTime: "06:00", durationMinutes: 90 })]) }));
   });
 
+  it("the arrows send a line ALL the way to the top or bottom, not one step", async () => {
+    const user = userEvent.setup();
+    const four = [{ id: "t1", title: "Send" }, { id: "t2", title: "Gym" }, { id: "t3", title: "Read" }, { id: "t4", title: "Call" }];
+    render(<ClosePlanStage initialLines={four} />);
+    const order = () => screen.getAllByTestId("plan-line").map((li) => li.textContent?.match(/Send|Gym|Read|Call/)?.[0]);
+    expect(order()).toEqual(["Send", "Gym", "Read", "Call"]);
+    await user.click(screen.getByRole("button", { name: "Move Call to the top" })); // from the very bottom, in one press
+    expect(order()).toEqual(["Call", "Send", "Gym", "Read"]);
+    await user.click(screen.getByRole("button", { name: "Move Send to the bottom" })); // from second place, in one press
+    expect(order()).toEqual(["Call", "Gym", "Read", "Send"]);
+    await user.click(screen.getByRole("button", { name: "Move Read to the top" })); // from the middle (a single step would stop at second)
+    expect(order()).toEqual(["Read", "Call", "Gym", "Send"]);
+    // the ends can't go further, as before
+    expect(screen.getByRole("button", { name: "Move Read to the top" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Send to the bottom" })).toBeDisabled();
+  });
+
   it("reorders and removes lines; the order and the removal reach commitPlan", async () => {
     const user = userEvent.setup();
     render(<ClosePlanStage initialLines={[...lines, { id: "t3", title: "Read" }]} />);
-    await user.click(screen.getByRole("button", { name: "Move Gym up" }));
+    await user.click(screen.getByRole("button", { name: "Move Gym to the top" }));
     await user.click(screen.getByRole("button", { name: "Remove Read" }));
     await starCrownFinish(user, "Gym");
     const call = commitPlanMock.mock.calls[0]![0] as { lines: { id: string; order: number }[]; removed: string[] };
@@ -452,8 +469,8 @@ describe("ClosePlanStage — line details", () => {
     expect(screen.getByRole("button", { name: "Unstar Send the invoices" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Remove crown from Send the invoices" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^details for send the invoices/i })).toHaveTextContent("Business · Kill List · 9:00 AM · 45m");
-    await user.click(screen.getByRole("button", { name: "Move Gym up" })); // a change (and back), so there is something to save
-    await user.click(screen.getByRole("button", { name: "Move Gym down" }));
+    await user.click(screen.getByRole("button", { name: "Move Gym to the top" })); // a change (and back), so there is something to save
+    await user.click(screen.getByRole("button", { name: "Move Gym to the bottom" }));
     await closeEditPlan();
     expect(commitPlanMock).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "today", starred: ["t1"], crowned: "t1", lines: [expect.objectContaining({ id: "t1", area: "business", addToKillList: true, startTime: "09:00", durationMinutes: 45, order: 0 }), expect.objectContaining({ id: "t2", area: null })] }),
@@ -488,7 +505,7 @@ describe("ClosePlanStage — Save and expand/collapse", () => {
     render(<ClosePlanStage initialLines={two} mode="today" registerFlush={registerFlush} />);
     expect(screen.queryByRole("button", { name: /Save plan|^Saved$|Finish/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("plan-autosave")).toHaveTextContent("Everything is saved.");
-    await user.click(screen.getByRole("button", { name: "Move Gym up" }));
+    await user.click(screen.getByRole("button", { name: "Move Gym to the top" }));
     expect(screen.getByTestId("plan-autosave")).toHaveTextContent("Changes save when you close this.");
     expect(await closeEditPlan()).toBe(true);
     expect(commitPlanMock).toHaveBeenCalledWith(expect.objectContaining({ mode: "today", starred: [], crowned: null }));
@@ -505,7 +522,7 @@ describe("ClosePlanStage — Save and expand/collapse", () => {
     commitPlanMock.mockResolvedValueOnce({ error: "Your plan wasn't saved." });
     const user = userEvent.setup();
     render(<ClosePlanStage initialLines={two} mode="today" registerFlush={registerFlush} />);
-    await user.click(screen.getByRole("button", { name: "Move Gym up" }));
+    await user.click(screen.getByRole("button", { name: "Move Gym to the top" }));
     expect(await closeEditPlan()).toBe(false);
     expect(screen.getByText("Your plan wasn't saved.")).toBeInTheDocument();
     expect(screen.getByTestId("plan-autosave")).toHaveTextContent("Changes save when you close this.");
@@ -515,7 +532,7 @@ describe("ClosePlanStage — Save and expand/collapse", () => {
     commitPlanMock.mockResolvedValueOnce({ ok: true, killListOverflow: ["Gym"], notices: [] });
     const user = userEvent.setup();
     render(<ClosePlanStage initialLines={two} mode="today" registerFlush={registerFlush} />);
-    await user.click(screen.getByRole("button", { name: "Move Gym up" }));
+    await user.click(screen.getByRole("button", { name: "Move Gym to the top" }));
     expect(await closeEditPlan()).toBe(false);
     expect(screen.getByTestId("plan-notice")).toHaveTextContent("Kill List is already full");
     expect(await closeEditPlan()).toBe(true); // saved already: the next close goes through

@@ -308,19 +308,7 @@ export function ClosePlanStage({
     setRemoved((prev) => [...prev, line.id]);
   }
 
-  function move(id: string, delta: -1 | 1) {
-    markDirty();
-    setLines((prev) => {
-      const i = prev.findIndex((l) => l.id === id);
-      const j = i + delta;
-      if (i < 0 || j < 0 || j >= prev.length) return prev;
-      const next = [...prev];
-      [next[i], next[j]] = [next[j]!, next[i]!];
-      return next;
-    });
-  }
-
-  /** Puts a line at an exact spot in the order (the drag). Same dirty/save path as the arrow buttons. */
+  /** Puts a line at an exact spot in the order: the drag, and the arrow buttons (which send a line straight to the top or the bottom). */
   function moveTo(id: string, toIndex: number) {
     setLines((prev) => {
       const i = prev.findIndex((l) => l.id === id);
@@ -336,7 +324,7 @@ export function ClosePlanStage({
   /**
    * Drag to reorder. Starts from the grip handle, or after a double-click arms the row (then press and drag anywhere
    * on it). The list reorders live under the pointer; the scrolling parent scrolls when the pointer nears its edge,
-   * so a line can be dragged from the bottom to the top in one move. The arrow buttons keep working.
+   * so a line can be dragged from the bottom to the top in one move. The arrow buttons send a line straight to the top or the bottom.
    */
   function beginDrag(e: React.PointerEvent, id: string) {
     if (e.button !== 0) return;
@@ -671,10 +659,10 @@ export function ClosePlanStage({
                       {summary.length > 0 ? summary.join(" · ") : "Add domain, time, timer or criteria"}
                     </button>
                     <span className="ml-auto flex items-center gap-1">
-                      <button type="button" onClick={() => move(l.id, -1)} disabled={index === 0} aria-label={`Move ${l.title} up`} className="min-h-8 min-w-8 rounded border text-xs transition-colors enabled:hover:bg-accent disabled:opacity-30">
+                      <button type="button" onClick={() => moveTo(l.id, 0)} disabled={index === 0} aria-label={`Move ${l.title} to the top`} title="Send to the top" className="min-h-8 min-w-8 rounded border text-xs transition-colors enabled:hover:bg-accent disabled:opacity-30">
                         ↑
                       </button>
-                      <button type="button" onClick={() => move(l.id, 1)} disabled={index === lines.length - 1} aria-label={`Move ${l.title} down`} className="min-h-8 min-w-8 rounded border text-xs transition-colors enabled:hover:bg-accent disabled:opacity-30">
+                      <button type="button" onClick={() => moveTo(l.id, lines.length - 1)} disabled={index === lines.length - 1} aria-label={`Move ${l.title} to the bottom`} title="Send to the bottom" className="min-h-8 min-w-8 rounded border text-xs transition-colors enabled:hover:bg-accent disabled:opacity-30">
                         ↓
                       </button>
                       {l.seedSource === "worry" ? (
