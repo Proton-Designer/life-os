@@ -1,11 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { shellFetch } from "@/lib/client/shell-fetch";
+import { subscribeShellStatus } from "@/lib/client/shell-status";
 import type { AllocationQueueResult } from "@/lib/checkins/get-allocation-queue";
 import type { Allocation, DomainKey } from "./allocation";
-
-const POLL_MS = 60 * 1000;
 
 /**
  * How long the in-app toast stays up before auto-dismissing itself.
@@ -129,15 +127,10 @@ export function AllocationQueueProvider({ children }: { children: React.ReactNod
     setToast(null);
   }, []);
 
-  const refresh = useCallback(async () => {
-    // NAV-02: a fetch, not a Server Action, so the poll never queues the user's own writes. A failed
-    // poll keeps the last-known queue; the next tick retries.
-    let result: AllocationQueueResult;
-    try {
-      result = await shellFetch<AllocationQueueResult>("/api/shell/allocation-queue");
-    } catch {
-      return;
-    }
+  // Applies one poll result. The poll itself is the app shell's single shared one (lib/client/shell-status.ts: one request a minute for the
+  // bell, the distraction pill and this queue, none while the tab is hidden). A null queue (that read failed server-side) is skipped, which
+  // keeps the last-known queue, as a failed poll always did.
+  const apply = useCallback((result: AllocationQueueResult) => {
     setTimezone(result.timezone);
     setDeenMode(result.deenMode === true);
     setEnabled(result.enabled === true);
@@ -179,14 +172,14 @@ export function AllocationQueueProvider({ children }: { children: React.ReactNod
     // See allocation-checkin-gate.tsx's own useEffect for why the
     // react-hooks/set-state-in-effect suppression here is a known
     // false-positive, not a real synchronous-setState bug.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refresh();
-    const interval = setInterval(refresh, POLL_MS);
+    const unsubscribe = subscribeShellStatus((status) => {
+      if (status.allocationQueue) apply(status.allocationQueue);
+    });
     return () => {
-      clearInterval(interval);
+      unsubscribe();
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     };
-  }, [refresh]);
+  }, [apply]);
 
   const completeCurrent = useCallback(() => {
     setQueue((prev) => {

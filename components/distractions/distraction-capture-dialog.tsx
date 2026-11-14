@@ -69,10 +69,18 @@ function SessionDistractionCounter({ sessionId, bump }: { sessionId: string; bum
       }
     };
     refresh();
-    const interval = setInterval(refresh, SESSION_DISTRACTION_POLL_MS);
+    // CPU: a hidden tab shows nothing, so its ticks make no request; coming back to the tab refreshes once at once.
+    const interval = setInterval(() => {
+      if (document.visibilityState !== "hidden") void refresh();
+    }, SESSION_DISTRACTION_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState !== "hidden") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
     };
     // `bump` deliberately re-triggers this effect (and its immediate
     // `refresh()`) right after this component's own dialog logs a new

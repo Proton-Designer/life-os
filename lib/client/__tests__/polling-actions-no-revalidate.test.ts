@@ -17,6 +17,7 @@ const SHELL_ROUTES = [
   "app/api/shell/allocation-queue/route.ts",
   "app/api/shell/distraction-count/route.ts",
   "app/api/shell/week-calendar/route.ts",
+  "app/api/shell/status/route.ts",
   "lib/api/shell-read.ts",
 ];
 /** Server Actions that used to be polled and must not exist (or be called) any more. */
@@ -75,18 +76,21 @@ describe("shell polling stays off the Server Action queue (NAV-02)", () => {
     expect(importedActionNames(poller).filter((n) => POLLED_READ_NAME.test(n))).toEqual(["getNotificationsForNow"]);
   });
 
-  it("the four pollers fetch through shellFetch", () => {
-    const expectations: Array<[string, string]> = [
-      ["components/shell/topbar.tsx", "/api/shell/distraction-count"],
-      ["components/shell/notifications-bell.tsx", "/api/shell/notifications"],
-      ["lib/checkins/allocation-queue-context.tsx", "/api/shell/allocation-queue"],
-      ["components/distractions/distraction-capture-dialog.tsx", "/api/shell/distraction-count?sessionId="],
-    ];
-    for (const [f, path] of expectations) {
+  it("the three shell pollers share ONE request through the shared store, which fetches through shellFetch", () => {
+    for (const f of ["components/shell/topbar.tsx", "components/shell/notifications-bell.tsx", "lib/checkins/allocation-queue-context.tsx"]) {
       const src = read(f);
-      expect(src, f).toContain("shellFetch");
-      expect(src, f).toContain(path);
+      expect(src, f).toContain("subscribeShellStatus");
+      expect(src, `${f} must not fetch the shell routes on its own again`).not.toMatch(/shellFetch|\/api\/shell\//);
     }
+    const store = read("lib/client/shell-status.ts");
+    expect(store).toContain("shellFetch");
+    expect(store).toContain("/api/shell/status");
+  });
+
+  it("the remaining pollers still fetch through shellFetch", () => {
+    const dialog = read("components/distractions/distraction-capture-dialog.tsx");
+    expect(dialog).toContain("shellFetch");
+    expect(dialog).toContain("/api/shell/distraction-count?sessionId=");
     expect(read("lib/client/fetch-week-calendar.ts")).toContain("/api/shell/week-calendar");
   });
 });

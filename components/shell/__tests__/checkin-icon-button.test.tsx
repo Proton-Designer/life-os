@@ -5,7 +5,15 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const { getAllocationQueueForNowMock } = vi.hoisted(() => ({ getAllocationQueueForNowMock: vi.fn() }));
 // NAV-02: the shell polls are fetches (lib/client/shell-fetch.ts), not Server Actions; route them to the same fakes.
 vi.mock("@/lib/client/shell-fetch", () => ({
-  shellFetch: async (path: string) => {
+  shellFetch: async function shellFetch(path: string): Promise<unknown> {
+    // The three polls now share ONE request (/api/shell/status); compose it from the same per-slice fakes.
+    if (path.startsWith("/api/shell/status")) {
+      return {
+        notifications: await shellFetch("/api/shell/notifications"),
+        distractionCount: await shellFetch("/api/shell/distraction-count"),
+        allocationQueue: await shellFetch("/api/shell/allocation-queue"),
+      };
+    }
     if (path.startsWith("/api/shell/allocation-queue")) return getAllocationQueueForNowMock();
     if (path.startsWith("/api/shell/notifications")) return [];
     if (path.startsWith("/api/shell/distraction-count")) return 0;

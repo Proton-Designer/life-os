@@ -32,12 +32,10 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { markNotificationReadForNow } from "@/app/(app)/actions";
-import { shellFetch } from "@/lib/client/shell-fetch";
+import { subscribeShellStatus } from "@/lib/client/shell-status";
 import { useAllocationQueue } from "@/lib/checkins/allocation-queue-context";
 import type { NotificationItem } from "@/lib/notifications/get-notifications";
 import { cn } from "@/lib/utils";
-
-const POLL_MS = 60 * 1000;
 
 const DOMAIN_LABEL: Record<NotificationItem["domain"], string> = {
   deen: "Faith",
@@ -52,21 +50,15 @@ export function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const { queue, setOpen: setCheckinOpen } = useAllocationQueue();
 
-  const refresh = useCallback(async () => {
-    // NAV-02: a fetch, not a Server Action, so the poll never queues the user's own writes.
-    try {
-      setItems(await shellFetch<NotificationItem[]>("/api/shell/notifications"));
-    } catch {
-      // Best-effort: keep the last-known list; the next tick retries.
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refresh();
-    const interval = setInterval(refresh, POLL_MS);
-    return () => clearInterval(interval);
-  }, [refresh]);
+  // CPU: the bell shares ONE background poll with the distraction pill and the check-in queue (lib/client/shell-status.ts: one request a
+  // minute, none while the tab is hidden). A null slice (that read failed server-side) keeps the last-known list.
+  useEffect(
+    () =>
+      subscribeShellStatus((status) => {
+        if (status.notifications) setItems(status.notifications);
+      }),
+    []
+  );
 
   // Marks read locally (so the count and styling update immediately,
   // before the next 60s poll) AND persists it server-side — the two must

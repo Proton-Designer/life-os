@@ -10,19 +10,15 @@ import { Moon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CalendarDialogTrigger } from "@/components/calendar/calendar-dialog-trigger";
 import { isAfterWindDown } from "@/lib/home/rhythm-state";
-import { shellFetch } from "@/lib/client/shell-fetch";
+import { subscribeShellStatus } from "@/lib/client/shell-status";
 import { fetchWeekCalendar } from "@/lib/client/fetch-week-calendar";
 
 type SaveGoalAction = (headline: string, milestones: string[], quranPageTarget?: number) => Promise<void>;
 
 const TICK_MS = 60 * 1000;
-// Same cadence as NotificationsBell's own poll — the bell is the established
-// precedent for a "live" topbar count sourced by polling a server action
-// directly from this client component, never by a count passed down as a
-// prop from a Server Component (that would only refresh on whatever page's
-// own revalidatePath("/") happened to fire, and this button renders on
-// every route via the shared (app) layout, not just Home).
-const DISTRACTION_POLL_MS = 60 * 1000;
+// The count is polled from this client component (shared background poll, lib/client/shell-status.ts), never passed down as a prop from a
+// Server Component: that would only refresh on whatever page's own revalidatePath("/") happened to fire, and this button renders on every
+// route via the shared (app) layout, not just Home.
 
 /**
  * #50: the top bar's Distractions control used to render with no indication
@@ -37,25 +33,14 @@ const DISTRACTION_POLL_MS = 60 * 1000;
 function DistractionCountBadge() {
   const [count, setCount] = useState<number | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    const refresh = async () => {
-      try {
-        const next = await shellFetch<number>("/api/shell/distraction-count");
-        if (!cancelled) setCount(next);
-      } catch {
-        // Best-effort, same posture as NotificationsBell's own poll — a
-        // failed refresh leaves the last-known count showing rather than
-        // clearing it, and the next 60s tick retries on its own.
-      }
-    };
-    refresh();
-    const interval = setInterval(refresh, DISTRACTION_POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
+  // One shared background poll (lib/client/shell-status.ts), paused while the tab is hidden. A null count keeps the last-known one.
+  useEffect(
+    () =>
+      subscribeShellStatus((status) => {
+        if (status.distractionCount !== null) setCount(status.distractionCount);
+      }),
+    []
+  );
 
   if (!count) return null;
 
