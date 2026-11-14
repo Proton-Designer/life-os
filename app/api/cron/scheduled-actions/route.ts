@@ -4,6 +4,7 @@ import { processScheduledActions } from "@/lib/mcp/scheduler-runner";
 import { processHourCompletions } from "@/lib/business/hour-completion";
 import { processWebhookDeliveries } from "@/lib/mcp/webhook-dispatch";
 
+import { withCpuTiming } from "@/lib/observability/cpu-timing";
 /**
  * L7's poll target — hit by a pg_cron + pg_net job every 5 minutes (the
  * exact operator-action SQL is recorded in the L7 migration draft's own
@@ -27,7 +28,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     // Fail closed: an unset secret must not make the route public.
@@ -48,3 +49,5 @@ export async function POST(request: Request) {
   const webhookDeliveries = await processWebhookDeliveries(serviceClient);
   return NextResponse.json({ success: true, at: new Date().toISOString(), ...result, hourCompletions, webhookDeliveries });
 }
+
+export const POST = withCpuTiming("cron/scheduled-actions", handle);

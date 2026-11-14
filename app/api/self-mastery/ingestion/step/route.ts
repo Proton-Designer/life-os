@@ -16,6 +16,7 @@ import { runStepLoop, type StepOutcome } from "@/lib/self-mastery/ingestion/step
 import { AI_BLOCK_MESSAGE } from "@/lib/self-mastery/ingestion/failure-messages";
 import { HOP_HEADER, kickNextHop, parseHop } from "@/lib/self-mastery/ingestion/step-chain";
 
+import { withCpuTiming } from "@/lib/observability/cpu-timing";
 /**
  * A5 gates 3-4, plus S6's driver wiring (2026-09-14): one ingestion chunk
  * per invocation, driven by a pg_cron + pg_net poll (the same idiom as
@@ -552,7 +553,7 @@ async function runStep(supabase: ReturnType<typeof createServiceRoleClient>): Pr
   };
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   if (!process.env.SELF_MASTERY_INGESTION_SECRET) {
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
   }
@@ -592,3 +593,5 @@ export async function POST(request: Request) {
     { status: result.status },
   );
 }
+
+export const POST = withCpuTiming("ingestion/step", handle);

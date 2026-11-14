@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { syncCanvasAnnouncementsCore, syncCanvasGradesCore } from "@/lib/canvas/sync-core";
 import { reconcileDueIcsFeeds } from "@/lib/canvas/ics-auto-reconcile";
 
+import { withCpuTiming, withCpuTimingAsync } from "@/lib/observability/cpu-timing";
 /**
  * P2-21 poll target. Auth idiom copied byte-for-byte from
  * app/api/cron/lecture-transcription/route.ts (itself copied from ping/
@@ -103,7 +104,7 @@ async function runSync(): Promise<{ users: number; announcementsStaged: number; 
   return { users: users.length, announcementsStaged, gradesUpdated, assignmentsStaged, ics };
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
 
   after(async () => {
     try {
-      const result = await runSync();
+      const result = await withCpuTimingAsync("cron/canvas-sync:after", runSync);
       console.log(`[canvas-sync] ${new Date().toISOString()}`, result);
     } catch (err) {
       console.error("[canvas-sync] unhandled error", err);
@@ -125,3 +126,5 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ accepted: true }, { status: 202 });
 }
+
+export const POST = withCpuTiming("cron/canvas-sync", handle);

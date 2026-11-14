@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { processOneTranscriptionJob } from "@/lib/school/lecture-transcription-worker";
 
+import { withCpuTiming, withCpuTimingAsync } from "@/lib/observability/cpu-timing";
 /**
  * P3-15 poll target. Auth idiom copied byte-for-byte from
  * app/api/cron/daily-due-card/route.ts (itself copied from ping/
@@ -52,7 +53,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
   after(async () => {
     try {
       const serviceClient = createServiceRoleClient();
-      const result = await processOneTranscriptionJob(serviceClient);
+      const result = await withCpuTimingAsync("cron/lecture-transcription:after", () => processOneTranscriptionJob(serviceClient));
       console.log(`[lecture-transcription] ${new Date().toISOString()}`, result);
     } catch (err) {
       console.error(`[lecture-transcription] unhandled error`, err);
@@ -78,3 +79,5 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ accepted: true }, { status: 202 });
 }
+
+export const POST = withCpuTiming("cron/lecture-transcription", handle);

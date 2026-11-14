@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { dispatchSleepReminders } from "@/lib/notifications/sleep-reminder";
 
+import { withCpuTiming } from "@/lib/observability/cpu-timing";
 /**
  * P2-05's poll target -- meant to be hit by the SAME
  * `dispatch-notifications-every-15min` pg_cron+pg_net job that already
@@ -25,7 +26,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
@@ -40,3 +41,5 @@ export async function POST(request: Request) {
   const result = await dispatchSleepReminders(serviceClient, new Date());
   return NextResponse.json({ success: true, at: new Date().toISOString(), ...result });
 }
+
+export const POST = withCpuTiming("cron/sleep-reminder", handle);

@@ -3,6 +3,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { dispatchCollegeOsWeeklyNarratives } from "@/lib/weekly-review/weekly-narrative";
 import { dispatchUlmWeeklyRecaps } from "@/lib/self-mastery/weekly-retention-recap";
 
+import { withCpuTiming } from "@/lib/observability/cpu-timing";
 /**
  * P2-03's poll target -- meant to be hit by the SAME
  * `dispatch-notifications-every-15min` pg_cron+pg_net job that already
@@ -33,7 +34,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
@@ -50,3 +51,5 @@ export async function POST(request: Request) {
   const recaps = await dispatchUlmWeeklyRecaps(serviceClient, now);
   return NextResponse.json({ success: true, at: now.toISOString(), narratives, recaps });
 }
+
+export const POST = withCpuTiming("cron/weekly-synthesis", handle);

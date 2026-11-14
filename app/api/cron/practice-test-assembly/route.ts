@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { dispatchPracticeTestAssembly } from "@/lib/school/practice-test";
 
+import { withCpuTiming } from "@/lib/observability/cpu-timing";
 /**
  * P2-09's poll target -- same 15-minute pg_cron+pg_net heartbeat as
  * #10/P2-02/P2-05's own cron routes (another net.http_post on the same
@@ -21,7 +22,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function POST(request: Request) {
+async function handle(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
@@ -36,3 +37,5 @@ export async function POST(request: Request) {
   const result = await dispatchPracticeTestAssembly(serviceClient, new Date());
   return NextResponse.json({ success: true, at: new Date().toISOString(), ...result });
 }
+
+export const POST = withCpuTiming("cron/practice-test-assembly", handle);
