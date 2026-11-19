@@ -64,14 +64,11 @@ import { untypedFrom } from "@/lib/self-mastery/untyped-from";
  * minimum-one-subdomain rule.
  */
 
-// The recommended cron cadence for the driver is every 1 minute (pg_cron's
-// native granularity — see the build report for the throughput math this
-// is based on). Five whole missed ticks' worth of slack before the gate
-// closes: enough to absorb an ordinary blip (a slow deploy, a transient
-// pg_net failure) without flapping the upload button on and off, while
-// still closing well within a user's own session if the driver genuinely
-// stops.
-const HEARTBEAT_STALE_AFTER_MS = 5 * 60 * 1000;
+// The driver's cron fires every minute ONLY while a job is open (or a sweep is due); when idle it pings every 10 minutes
+// (migration 286), so the app is not invoked 1,440 times a day for nothing. 25 minutes is two and a half idle pings: enough to
+// absorb a missed ping or a slow deploy without flapping the upload button, while still closing within half an hour if the
+// driver genuinely stops (it was 5 minutes when the cron ran every minute unconditionally).
+const HEARTBEAT_STALE_AFTER_MS = 25 * 60 * 1000;
 
 const HEARTBEAT_COLLECTION = "ingestion_driver_heartbeats";
 const HEARTBEAT_ROW_ID = 1;

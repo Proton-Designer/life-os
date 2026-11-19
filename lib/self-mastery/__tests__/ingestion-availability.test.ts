@@ -65,13 +65,24 @@ describe("isIngestionAvailable", () => {
     expect(await isIngestionAvailable()).toBe(true);
   });
 
+  // The driver now polls every minute only while a job is open; when idle it pings every 10 minutes (migration 286). A heartbeat
+  // up to ~two pings old is therefore a LIVE driver, not a dead one.
+  it("is still true for a heartbeat 12 minutes old (an idle driver pings every 10 minutes)", async () => {
+    const { createServiceRoleClient } = await import("@/lib/supabase/service-role");
+    const from = vi.fn(() => makeSelectChain({ data: { last_polled_at: new Date(Date.now() - 12 * 60 * 1000).toISOString() }, error: null }));
+    vi.mocked(createServiceRoleClient).mockReturnValue({ from } as never);
+
+    const { isIngestionAvailable } = await import("../ingestion-availability");
+    expect(await isIngestionAvailable()).toBe(true);
+  });
+
   // THE RED CASE this whole file exists to guard against: a driver that
   // WAS running, then stopped (disabled, broken deploy, secret rotated out
   // from under it) must not leave the gate stuck open just because a row
   // exists from whenever it last worked.
   it("is false once the heartbeat goes stale -- the gate closes itself when the driver stops, no flag to remember to flip back off", async () => {
     const { createServiceRoleClient } = await import("@/lib/supabase/service-role");
-    const staleTimestamp = new Date(Date.now() - 6 * 60 * 1000).toISOString(); // 6 min old
+    const staleTimestamp = new Date(Date.now() - 26 * 60 * 1000).toISOString(); // 26 min old: more than two missed idle pings
     const from = vi.fn(() => makeSelectChain({ data: { last_polled_at: staleTimestamp }, error: null }));
     vi.mocked(createServiceRoleClient).mockReturnValue({ from } as never);
 
