@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { consistencyCellStyle, type CellTreatment } from "@/lib/charts/consistency-style";
 
 export type ConsistencyCell = { date: string; status: string };
-export type ConsistencyRow = { label: string; cells: ConsistencyCell[] };
+export type ConsistencyRow = { label: string; /** Optional stable id of the thing the row tracks (used by onCellClick). */ id?: string; cells: ConsistencyCell[] };
 export type ConsistencyStatusStyle = { colorVar: string; treatment: CellTreatment; label: string };
 
 // Ordered categorical status (on-time -> qada -> missed; done -> not-done)
@@ -31,6 +31,7 @@ export function ConsistencyGrid({
   rows,
   statusStyle,
   showDateLabels = false,
+  onCellClick,
 }: {
   rows: ConsistencyRow[];
   statusStyle: Record<string, ConsistencyStatusStyle>;
@@ -40,6 +41,8 @@ export function ConsistencyGrid({
    * when this is absent. Assumes every row shares the same date sequence as
    * rows[0] — true for every current caller (one shared day range per grid). */
   showDateLabels?: boolean;
+  /** Opt-in: makes a cell tappable. Cells with status "not_tracked" stay inert. */
+  onCellClick?: (row: ConsistencyRow, cell: ConsistencyCell) => void;
 }) {
   const [hovered, setHovered] = useState<{ row: number; col: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -101,7 +104,11 @@ export function ConsistencyGrid({
                         onMouseLeave={() => setHovered(null)}
                         onFocus={() => setHovered({ row: rowIndex, col: colIndex })}
                         onBlur={() => setHovered(null)}
-                        className={cn("aspect-square w-full rounded-[2px] transition-opacity hover:opacity-80")}
+                        onClick={onCellClick && cell.status !== "not_tracked" ? () => onCellClick(row, cell) : undefined}
+                        className={cn(
+                          "aspect-square w-full rounded-[2px] transition-opacity hover:opacity-80",
+                          onCellClick && cell.status !== "not_tracked" ? "cursor-pointer" : "cursor-default"
+                        )}
                         style={
                           style
                             ? consistencyCellStyle(style.treatment, style.colorVar)

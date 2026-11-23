@@ -21,6 +21,7 @@ export type PrayerHistoryRow = { date: string; prayer_name: string; status: stri
 export function buildPrayerConsistencyRows(resolved: Record<string, ResolvedDayStatuses>, days: string[]) {
   return PRAYER_NAMES.map((name) => ({
     label: PRAYER_LABEL[name],
+    id: name,
     cells: days.map((date) => ({
       date,
       status: resolved[date]?.[name] ?? "pending",

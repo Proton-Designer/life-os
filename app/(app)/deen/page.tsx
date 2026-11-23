@@ -37,6 +37,7 @@ import { countRecentQadaCatchUps, countRecentMisses, accentForQadaBacklog } from
 import { buildQadaBacklog, bucketQadaBacklog, itemsInQadaWindow, qadaWindowStart, totalQadaOwed } from "@/lib/deen/qada-backlog";
 import { QadaBacklogCard } from "@/components/deen/qada-backlog-card";
 import { bucketPagesByDay } from "@/lib/deen/quran-trend";
+import { EditablePrayerGrid } from "@/components/deen/editable-prayer-grid";
 import { buildPrayerConsistencyRows, computeOnTimeRate } from "@/lib/deen/prayer-consistency";
 import { NextUpHero } from "@/components/home/next-up-hero";
 import type { PriorityItem } from "@/lib/home/types";
@@ -486,7 +487,7 @@ export default async function DeenPage() {
           heroValue={hasTrackableConsistencyDay ? `${onTimeRate}%` : "No data yet"}
           caption={hasTrackableConsistencyDay ? "On-time rate over the window" : "Tracking started today"}
         >
-          <ConsistencyGrid rows={consistencyRows} statusStyle={PRAYER_STATUS_STYLE} showDateLabels />
+          <EditablePrayerGrid rows={consistencyRows} statusStyle={PRAYER_STATUS_STYLE} todayStr={dateStr} />
         </Panel>
       </LayoutSlot>
     </PageContainer>

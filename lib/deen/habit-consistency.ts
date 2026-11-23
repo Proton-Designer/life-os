@@ -65,13 +65,14 @@ export function buildHabitConsistencyRows(
   logs: HabitLogInput[],
   days: string[],
   today: string
-): { label: string; cells: { date: string; status: string }[] }[] {
+): { label: string; id: string; cells: { date: string; status: string }[] }[] {
   return habits.map((habit) => {
     const completedDates = logs.filter((l) => l.habitId === habit.id && l.completed).map((l) => l.date);
     // Daily keeps its exact original cells; other cadences get off-days / neutral "open" days instead of red misses
     // (a "3× a week" habit has no single day it failed to happen) -- see buildFrequencyCells.
     return {
       label: habit.name,
+      id: habit.id,
       cells: buildFrequencyCells(habit.frequency ?? { kind: "daily" }, completedDates, days, today, habit.committedDate),
     };
   });

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Repeat } from "lucide-react";
-import { useOptimisticItem } from "@/components/deen/use-optimistic-item";
+import { useOptimisticItem, useScheduleRefresh } from "@/components/deen/use-optimistic-item";
 import { setDeenHabitLogStatus, setWeeklyFocus, createDeenHabit } from "@/app/(app)/deen/actions";
 import { habitStage, isNewHabit, type StageOverride } from "@/lib/deen/habit-stage";
 import { HabitEditorDialog } from "@/components/deen/habit-editor-dialog";
@@ -339,6 +339,27 @@ export function HabitBuilder({
   const [showAllRows, setShowAllRows] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
 
+  // Tapping a square in the 30-day grid flips that day's log. Optimistic via
+  // `cellOverrides` (habitId:date -> completed); the write is the same lean
+  // action the editor uses, with one deferred refresh to re-sync streaks/Home.
+  const [cellOverrides, setCellOverrides] = useState<Record<string, boolean>>({});
+  const scheduleRefresh = useScheduleRefresh();
+
+  function handleCellClick(row: ConsistencyRow, cell: { date: string; status: string }) {
+    if (!row.id || cell.date > todayStr) return;
+    const habitId = row.id;
+    const key = `${habitId}:${cell.date}`;
+    const next = cell.status !== "done";
+    setCellOverrides((prev) => ({ ...prev, [key]: next }));
+    if (cell.date === todayStr) handleToggle(habitId, next);
+    void setDeenHabitLogStatus(habitId, cell.date, next)
+      .then(() => scheduleRefresh())
+      .catch(() => {
+        setCellOverrides((prev) => ({ ...prev, [key]: !next }));
+        if (cell.date === todayStr) handleToggle(habitId, !next);
+      });
+  }
+
   function handleToggle(habitId: string, completed: boolean) {
     setHabits((prev) => prev.map((h) => (h.id === habitId ? { ...h, completedToday: completed } : h)));
   }
@@ -377,7 +398,15 @@ export function HabitBuilder({
 
   const focusHabit = habits.find((h) => h.id === focusHabitId) ?? null;
 
-  const visibleRows = showAllRows ? habitConsistencyRows : habitConsistencyRows.slice(0, VISIBLE_HABIT_ROWS);
+  const effectiveRows: ConsistencyRow[] = habitConsistencyRows.map((r) => ({
+    ...r,
+    cells: r.cells.map((c) => {
+      const o = r.id ? cellOverrides[`${r.id}:${c.date}`] : undefined;
+      if (o === undefined) return c;
+      return { date: c.date, status: o ? "done" : c.date === todayStr ? "in_progress" : "missed" };
+    }),
+  }));
+  const visibleRows = showAllRows ? effectiveRows : effectiveRows.slice(0, VISIBLE_HABIT_ROWS);
   const hiddenRowCount = habitConsistencyRows.length - VISIBLE_HABIT_ROWS;
 
   return (
@@ -479,7 +508,7 @@ export function HabitBuilder({
           {habitConsistencyRows.length > 0 && (
             <div className="flex flex-col gap-2">
               <h3 className="text-xs font-medium text-muted-foreground">Last 30 days</h3>
-              <ConsistencyGrid rows={visibleRows} statusStyle={HABIT_STATUS_STYLE} showDateLabels />
+              <ConsistencyGrid rows={visibleRows} statusStyle={HABIT_STATUS_STYLE} showDateLabels onCellClick={handleCellClick} />
               {hiddenRowCount > 0 && (
                 <button
                   type="button"
