@@ -19,6 +19,7 @@ const actions = (): { [K in keyof QuranPlanActions]: ReturnType<typeof vi.fn> } 
   moveDate: vi.fn().mockResolvedValue(OK),
   pause: vi.fn().mockResolvedValue(OK),
   resume: vi.fn().mockResolvedValue(OK),
+  restart: vi.fn().mockResolvedValue(OK),
   startNext: vi.fn().mockResolvedValue(OK),
 });
 const plan = (over: Partial<Extract<QuranPlanView, { kind: "plan" }>> = {}): QuranPlanView => ({
@@ -309,6 +310,33 @@ describe("QuranPlanCard (QURAN-02)", () => {
     await user.click(screen.getByTestId("quran-resume"));
     expect(a.resume).toHaveBeenCalled();
     expect(screen.getByTestId("quran-today")).toBeInTheDocument();
+  });
+
+  it("paused: Restart plan asks first; Cancel does nothing; confirming erases the history and restarts from the start page", async () => {
+    const user = userEvent.setup();
+    renderIt(plan({ state: "paused" }));
+    await user.click(screen.getByTestId("quran-restart"));
+    expect(screen.getByTestId("quran-restart-confirm-box")).toHaveTextContent("erases every reading logged in this plan");
+    expect(a.restart).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("quran-restart-cancel"));
+    expect(screen.queryByTestId("quran-restart-confirm-box")).not.toBeInTheDocument();
+    expect(a.restart).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("quran-restart"));
+    await user.click(screen.getByTestId("quran-restart-confirm"));
+    expect(a.restart).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("quran-heading")).toHaveTextContent("Khatm 1 · 0% · page 1 of 604");
+    expect(screen.getByTestId("quran-today")).toBeInTheDocument();
+  });
+
+  it("a failed restart puts the paused plan back and says why", async () => {
+    const user = userEvent.setup();
+    a.restart.mockResolvedValue({ ok: false, message: "nope" });
+    renderIt(plan({ state: "paused" }));
+    await user.click(screen.getByTestId("quran-restart"));
+    await user.click(screen.getByTestId("quran-restart-confirm"));
+    await waitFor(() => expect(screen.getByTestId("quran-plan-error")).toHaveTextContent("nope"));
+    expect(screen.getByTestId("quran-paused")).toBeInTheDocument();
+    expect(screen.getByTestId("quran-heading")).toHaveTextContent("page 41");
   });
 
   it("a juz milestone shows 'Juz 7 complete · 7 of 30'", () => {

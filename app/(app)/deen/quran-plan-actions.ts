@@ -13,6 +13,7 @@ import {
   keepOrMoveFinishDateCore,
   logQuranReadingCore,
   pauseQuranPlanCore,
+  restartQuranPlanCore,
   resumeQuranPlanCore,
   setQuranBookmarkCore,
   startNextKhatmCore,
@@ -110,6 +111,11 @@ export async function pauseQuranPlan(): Promise<CoreResult> {
 
 export async function resumeQuranPlan(): Promise<CoreResult> {
   return run((c) => resumeQuranPlanCore(c.supabase, c.userId, c.localDate), "Couldn't resume the plan.");
+}
+
+/** Erases this plan's reading history and starts it again today from its start page at its original pace. */
+export async function restartQuranPlan(): Promise<CoreResult<{ currentPage: number }>> {
+  return run((c) => restartQuranPlanCore(c.supabase, c.userId, c.localDate), "Couldn't restart the plan.");
 }
 
 /** After a completed khatm: Khatm N+1 at the same pace, from page 1 today. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Check, History, Pause, Play, Undo2 } from "lucide-react";
+import { BookOpen, Check, History, Pause, Play, RotateCcw, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QuranDailyChart } from "@/components/deen/quran-daily-chart";
@@ -116,6 +116,23 @@ export function QuranPlanCard({ view, actions, todayStr }: { view: QuranPlanView
           onMove={(date) => run(() => actions.moveDate(date))}
           onPause={() => run(() => actions.pause(), patchPlan(() => ({ state: "paused" as const })))}
           onResume={() => run(() => actions.resume(), patchPlan(() => ({ state: "active" as const })))}
+          onRestart={() =>
+            run(
+              () => actions.restart(),
+              patchPlan((p) => ({
+                state: "active" as const,
+                currentPage: p.startPage,
+                currentAyah: null,
+                percent: percentOf(p.startPage),
+                startDate: todayStr,
+                ledger: [],
+                daily: p.daily.map((d) => ({ ...d, pages: 0 })),
+                portionDone: false,
+                last7Days: 0,
+                juzComplete: null,
+              }))
+            )
+          }
           todayStr={todayStr}
         />
       )}
@@ -230,6 +247,7 @@ function ActivePlan({
   onMove,
   onPause,
   onResume,
+  onRestart,
 }: {
   plan: PlanView;
   busy: boolean;
@@ -244,7 +262,9 @@ function ActivePlan({
   onMove: (date: string | null) => void;
   onPause: () => void;
   onResume: () => void;
+  onRestart: () => void;
 }) {
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveDate, setMoveDate] = useState(plan.status?.suggestedDate ?? "");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -286,10 +306,33 @@ function ActivePlan({
       {paused ? (
         <div className="flex flex-col gap-2 rounded-lg border border-border/40 p-3" data-testid="quran-paused">
           <p className="text-sm">Plan paused. Paused days don&apos;t count against you.</p>
-          <Button type="button" size="sm" className="self-start" onClick={onResume} disabled={busy} data-testid="quran-resume">
-            <Play className="size-3.5" aria-hidden />
-            Resume
-          </Button>
+          {confirmRestart ? (
+            <div className="flex flex-col gap-2" role="group" aria-label="Confirm restart" data-testid="quran-restart-confirm-box">
+              <p className="text-sm">
+                Restart Khatm {plan.khatmNumber} from page {plan.startPage}? This erases every reading logged in this plan and can&apos;t be undone.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => (setConfirmRestart(false), onRestart())} data-testid="quran-restart-confirm">
+                  <RotateCcw className="size-3.5" aria-hidden />
+                  Erase and restart
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmRestart(false)} data-testid="quran-restart-cancel">
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={onResume} disabled={busy} data-testid="quran-resume">
+                <Play className="size-3.5" aria-hidden />
+                Resume
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setConfirmRestart(true)} disabled={busy} data-testid="quran-restart">
+                <RotateCcw className="size-3.5" aria-hidden />
+                Restart plan
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-3 rounded-lg border border-border/40 p-3" data-testid="quran-today">

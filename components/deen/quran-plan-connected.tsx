@@ -8,6 +8,7 @@ import {
   editQuranLogEntry,
   logQuranReading,
   pauseQuranPlan,
+  restartQuranPlan,
   resumeQuranPlan,
   startNextKhatm,
   startQuranPlan,
@@ -36,6 +37,7 @@ export const quranPlanActions: QuranPlanActions = {
   moveDate: (date) => keepOrMoveFinishDate(date),
   pause: () => pauseQuranPlan(),
   resume: () => resumeQuranPlan(),
+  restart: () => restartQuranPlan(),
   startNext: () => startNextKhatm(),
 };
 

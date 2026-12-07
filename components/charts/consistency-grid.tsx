@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/tooltip";
 import { consistencyCellStyle, type CellTreatment } from "@/lib/charts/consistency-style";
 
 export type ConsistencyCell = { date: string; status: string };
@@ -88,9 +89,16 @@ export function ConsistencyGrid({
           )}
           {rows.map((row, rowIndex) => (
             <div key={row.label} className="flex items-center gap-2">
-              <span className="sticky left-0 z-20 w-16 shrink-0 truncate bg-card pr-1 text-xs text-muted-foreground">
-                {row.label}
-              </span>
+              {/* The label is cut to fit; hovering (or focusing) it shows the whole name in a small popup. */}
+              <Tooltip content={row.label} side="right">
+                <span
+                  tabIndex={0}
+                  data-testid="consistency-row-label"
+                  className="sticky left-0 z-20 w-16 shrink-0 cursor-default truncate bg-card pr-1 text-xs text-muted-foreground outline-none focus-visible:text-foreground"
+                >
+                  {row.label}
+                </span>
+              </Tooltip>
               <div className="flex gap-[2px]">
                 {row.cells.map((cell, colIndex) => {
                   const style = statusStyle[cell.status];

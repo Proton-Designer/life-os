@@ -581,3 +581,39 @@ export async function resumeQuranPlanCore(supabase: SupabaseClient, userId: stri
   return { ok: true };
 }
 
+
+/**
+ * Restart the open plan (active or paused) from scratch: erases every reading logged against it and starts it again
+ * today from its own start page, at its original pace, active, with no paused days. Same plan row and khatm number;
+ * earlier finished khatms and logs not tied to this plan are kept. The plan row is reset first, then its logs deleted,
+ * so a failed delete leaves a plan that a second Restart finishes cleaning.
+ */
+export async function restartQuranPlanCore(supabase: SupabaseClient, userId: string, localDate: string): Promise<CoreResult<{ currentPage: number }>> {
+  const plan = await getOpenPlanCore(supabase, userId);
+  if (!plan) return { ok: false, message: "Start a Quran plan first." };
+  const setup = planSetupFor({ kind: "custom_pace", pagesPerDay: plan.originalPacePagesPerDay }, localDate, plan.startPage);
+  if (isPlanSetupError(setup)) return { ok: false, message: setup.error };
+  const { data, error } = await supabase
+    .from("quran_plans")
+    .update({
+      start_date: localDate,
+      plan_set_on: localDate,
+      plan_set_page: plan.startPage,
+      target_date: setup.targetDate,
+      pace_pages_per_day: setup.pacePagesPerDay,
+      current_page: plan.startPage,
+      current_ayah: null,
+      status: "active",
+      paused_on: null,
+      paused_days: 0,
+    })
+    .eq("id", plan.id)
+    .eq("user_id", userId)
+    .in("status", ["active", "paused"])
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) return { ok: false, message: "Couldn't restart the plan." };
+  const del = await supabase.from("quran_sessions").delete().eq("user_id", userId).eq("plan_id", plan.id);
+  if (del.error) throw del.error;
+  return { ok: true, currentPage: plan.startPage };
+}

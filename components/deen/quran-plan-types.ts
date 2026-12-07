@@ -85,5 +85,7 @@ export type QuranPlanActions = {
   moveDate(newDate: string | null): Promise<QuranActionResult>;
   pause(): Promise<QuranActionResult>;
   resume(): Promise<QuranActionResult>;
+  /** Erase this plan's reading history and start it again today. */
+  restart(): Promise<QuranActionResult>;
   startNext(): Promise<QuranActionResult>;
 };

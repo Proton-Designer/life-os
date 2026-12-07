@@ -10,6 +10,15 @@ const STATUS_STYLE = {
 };
 
 describe("ConsistencyGrid", () => {
+  it("hovering a (truncated) row label shows the whole label in a popup", async () => {
+    const user = userEvent.setup();
+    const long = "At least 1 page of Qur'an before Fajr every single day";
+    render(<ConsistencyGrid rows={[{ label: long, cells: [{ date: "2026-08-14", status: "on_time" }] }]} statusStyle={STATUS_STYLE} />);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    await user.hover(screen.getByTestId("consistency-row-label"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(long);
+  });
+
   it("renders a row label per row and a cell per day", () => {
     render(
       <ConsistencyGrid

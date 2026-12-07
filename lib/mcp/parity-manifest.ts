@@ -154,6 +154,7 @@ export const PARITY_MANIFEST: Record<string, ParityDecision> = {
   "app/(app)/deen/quran-plan-actions.ts#keepOrMoveFinishDate": { pending: "P4-26", note: "QURAN-01 keep/move the finish date (re-bases the plan)" },
   "app/(app)/deen/quran-plan-actions.ts#pauseQuranPlan": { pending: "P4-26", note: "QURAN-01 pause the plan" },
   "app/(app)/deen/quran-plan-actions.ts#resumeQuranPlan": { pending: "P4-26", note: "QURAN-01 resume the plan" },
+  "app/(app)/deen/quran-plan-actions.ts#restartQuranPlan": { excluded: "hard_delete: erases every Quran log row of the open plan and restarts it" },
   "app/(app)/deen/actions.ts#logQuranSession": { mcp: "deen.quran_session.log" },
   "app/(app)/deen/actions.ts#adjustQadaBacklog": { mcp: "deen.profile.adjust_qada" },
   "app/(app)/deen/actions.ts#setTravelingMode": { mcp: "deen.profile.set_traveling_mode" },
