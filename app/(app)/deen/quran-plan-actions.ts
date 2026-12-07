@@ -6,8 +6,10 @@ import { localDateString } from "@/lib/date-utils";
 import { isDeenModeOnForRequest, getRequestTimezone, DEEN_MODE_OFF_MESSAGE } from "@/lib/deen/deen-mode-guard";
 import { QURAN_VIEW_PATHS } from "@/lib/quran/plan";
 import type { EntryPatch } from "@/lib/quran/ledger";
+import type { QuranPlanPreset } from "@/lib/quran/plan";
 import {
   deleteQuranLogEntryCore,
+  editQuranPlanCore,
   editQuranLogEntryCore,
   getQuranOverviewCore,
   keepOrMoveFinishDateCore,
@@ -113,9 +115,14 @@ export async function resumeQuranPlan(): Promise<CoreResult> {
   return run((c) => resumeQuranPlanCore(c.supabase, c.userId, c.localDate), "Couldn't resume the plan.");
 }
 
-/** Erases this plan's reading history and starts it again today from its start page at its original pace. */
-export async function restartQuranPlan(): Promise<CoreResult<{ currentPage: number }>> {
-  return run((c) => restartQuranPlanCore(c.supabase, c.userId, c.localDate), "Couldn't restart the plan.");
+/** Erases the open plan (its settings and every reading logged in it) so a new plan can be set up from scratch. */
+export async function restartQuranPlan(): Promise<CoreResult> {
+  return run((c) => restartQuranPlanCore(c.supabase, c.userId), "Couldn't restart the plan.");
+}
+
+/** Change the plan's pace / finish date mid-way; every reading logged so far is kept. */
+export async function editQuranPlan(preset: QuranPlanPreset): Promise<CoreResult<{ targetDate: string | null }>> {
+  return run((c) => editQuranPlanCore(c.supabase, c.userId, c.localDate, preset), "Couldn't change the plan.");
 }
 
 /** After a completed khatm: Khatm N+1 at the same pace, from page 1 today. */

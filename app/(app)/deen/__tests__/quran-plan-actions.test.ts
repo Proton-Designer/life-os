@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   deenOn: vi.fn(),
   revalidate: vi.fn(),
-  start: vi.fn(), log: vi.fn(), undo: vi.fn(), bookmark: vi.fn(), keepMove: vi.fn(), pause: vi.fn(), resume: vi.fn(), restart: vi.fn(), next: vi.fn(), overview: vi.fn(),
+  start: vi.fn(), log: vi.fn(), undo: vi.fn(), bookmark: vi.fn(), keepMove: vi.fn(), pause: vi.fn(), resume: vi.fn(), restart: vi.fn(), editPlan: vi.fn(), next: vi.fn(), overview: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: m.revalidate }));
 vi.mock("@/lib/supabase/auth", () => ({ requireUser: async () => ({ supabase: { tag: "sb" }, userId: "user-1" }) }));
@@ -15,11 +15,11 @@ vi.mock("@/lib/deen/deen-mode-guard", () => ({
 }));
 vi.mock("@/lib/quran/plan-core", () => ({
   startQuranPlanCore: m.start, logQuranReadingCore: m.log, undoLastQuranLogCore: m.undo, setQuranBookmarkCore: m.bookmark,
-  keepOrMoveFinishDateCore: m.keepMove, pauseQuranPlanCore: m.pause, resumeQuranPlanCore: m.resume, restartQuranPlanCore: m.restart, startNextKhatmCore: m.next, getQuranOverviewCore: m.overview,
+  keepOrMoveFinishDateCore: m.keepMove, pauseQuranPlanCore: m.pause, resumeQuranPlanCore: m.resume, restartQuranPlanCore: m.restart, editQuranPlanCore: m.editPlan, startNextKhatmCore: m.next, getQuranOverviewCore: m.overview,
 }));
 
 import {
-  getMyQuranOverview, keepOrMoveFinishDate, logQuranReading, pauseQuranPlan, restartQuranPlan, resumeQuranPlan, setQuranBookmark, startNextKhatm, startQuranPlan, undoLastQuranLog,
+  getMyQuranOverview, keepOrMoveFinishDate, logQuranReading, pauseQuranPlan, restartQuranPlan, editQuranPlan, resumeQuranPlan, setQuranBookmark, startNextKhatm, startQuranPlan, undoLastQuranLog,
 } from "../quran-plan-actions";
 
 const ALL = ["/deen", "/", "/close", "/week", "/insights"];
@@ -32,13 +32,14 @@ const ACTIONS: Array<[string, () => Promise<unknown>, ReturnType<typeof vi.fn>]>
   ["pauseQuranPlan", () => pauseQuranPlan(), m.pause],
   ["resumeQuranPlan", () => resumeQuranPlan(), m.resume],
   ["restartQuranPlan", () => restartQuranPlan(), m.restart],
+  ["editQuranPlan", () => editQuranPlan({ kind: "days", days: 30 }), m.editPlan],
   ["startNextKhatm", () => startNextKhatm(), m.next],
 ];
 
 beforeEach(() => {
   vi.clearAllMocks();
   m.deenOn.mockResolvedValue(true);
-  for (const fn of [m.start, m.log, m.undo, m.bookmark, m.keepMove, m.pause, m.resume, m.restart, m.next]) fn.mockResolvedValue({ ok: true });
+  for (const fn of [m.start, m.log, m.undo, m.bookmark, m.keepMove, m.pause, m.resume, m.restart, m.editPlan, m.next]) fn.mockResolvedValue({ ok: true });
 });
 
 describe("Faith gate", () => {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import {
   deleteQuranLogEntryCore,
+  editQuranPlanCore,
   derivedWeeklyQuranTarget,
   editQuranLogEntryCore,
   getQuranLedgerCore,
@@ -234,26 +235,49 @@ describe("bookmark, keep/move date, pause/resume, next khatm", () => {
 });
 
 describe("restartQuranPlanCore", () => {
-  it("erases this plan's logs (only this plan's) and restarts it today from its start page, active, original pace", async () => {
+  it("deletes the open plan (its pace/finish date) and only its logs, so a new plan can be set up with different settings", async () => {
     const f = fakeSupabase({
-      quran_plans: [planRow({ id: "plan-old", khatm_number: 1, status: "completed", completed_on: "2026-09-01", current_page: 605 }), planRow({ khatm_number: 2, current_page: 41, status: "paused", paused_on: "2026-10-08", paused_days: 3, current_ayah: 300 })],
+      quran_plans: [planRow({ id: "plan-old", khatm_number: 1, status: "completed", completed_on: "2026-09-01", current_page: 605 }), planRow({ khatm_number: 2, current_page: 41, status: "paused", paused_on: "2026-10-08" })],
       quran_sessions: [
         { id: "s-old", user_id: U, plan_id: "plan-old", date: "2026-08-30", pages_read: 5, from_page: 600, to_page: 604, created_at: "2026-08-30T10:00:00Z" },
         { id: "s1", user_id: U, plan_id: "plan-1", date: "2026-10-04", pages_read: 20, from_page: 1, to_page: 20, created_at: "2026-10-04T10:00:00Z" },
         { id: "s2", user_id: U, plan_id: "plan-1", date: "2026-10-05", pages_read: 20, from_page: 21, to_page: 40, created_at: "2026-10-05T10:00:00Z" },
       ],
     });
-    expect(await restartQuranPlanCore(f.client, U, "2026-10-12")).toMatchObject({ ok: true, currentPage: 1 });
-    const p = f.tables.quran_plans.find((r) => r.id === "plan-1")!;
-    expect(p).toMatchObject({ khatm_number: 2, status: "active", start_date: "2026-10-12", plan_set_on: "2026-10-12", plan_set_page: 1, current_page: 1, current_ayah: null, paused_on: null, paused_days: 0, target_date: null });
-    expect(Number(p.pace_pages_per_day)).toBeCloseTo(Number(p.original_pace_pages_per_day), 2);
+    expect(await restartQuranPlanCore(f.client, U)).toMatchObject({ ok: true });
+    expect(f.tables.quran_plans.map((r) => r.id)).toEqual(["plan-old"]);
     expect(f.tables.quran_sessions.map((s) => s.id)).toEqual(["s-old"]);
-    expect(f.tables.quran_plans.find((r) => r.id === "plan-old")).toMatchObject({ status: "completed", current_page: 605 });
+    expect(await getOpenPlanCore(f.client, U)).toBeNull();
+    // a new plan with DIFFERENT settings can now be started
+    expect(await startQuranPlanCore(f.client, U, "2026-10-12", { preset: { kind: "custom_pace", pagesPerDay: 4 } })).toMatchObject({ ok: true });
+    expect(f.tables.quran_plans.find((r) => r.status === "active")).toMatchObject({ start_date: "2026-10-12", current_page: 1, pace_pages_per_day: 4 });
   });
   it("refuses with no open plan and touches nothing", async () => {
     const f = fakeSupabase({ quran_plans: [planRow({ status: "completed", completed_on: "2026-12-02", current_page: 605 })], quran_sessions: [{ id: "s1", user_id: U, plan_id: "plan-1", date: "2026-10-04", pages_read: 5, from_page: 1, to_page: 5 }] });
-    expect(await restartQuranPlanCore(f.client, U, TODAY)).toMatchObject({ ok: false });
+    expect(await restartQuranPlanCore(f.client, U)).toMatchObject({ ok: false });
     expect(f.tables.quran_sessions).toHaveLength(1);
+    expect(f.tables.quran_plans).toHaveLength(1);
+  });
+});
+
+describe("editQuranPlanCore", () => {
+  const LOGS = [{ id: "s1", user_id: U, plan_id: "plan-1", date: "2026-10-04", pages_read: 40, from_page: 1, to_page: 40, created_at: "2026-10-04T10:00:00Z" }];
+  it("a new pace from today at the bookmark; the logs and the bookmark are kept", async () => {
+    const f = fakeSupabase({ quran_plans: [planRow({ current_page: 41, paused_days: 2 })], quran_sessions: [...LOGS] });
+    expect(await editQuranPlanCore(f.client, U, "2026-10-12", { kind: "custom_pace", pagesPerDay: 4 })).toMatchObject({ ok: true, targetDate: null });
+    expect(f.tables.quran_plans[0]).toMatchObject({ plan_set_on: "2026-10-12", plan_set_page: 41, current_page: 41, target_date: null, pace_pages_per_day: 4, original_pace_pages_per_day: 4, paused_days: 0, status: "active" });
+    expect(f.tables.quran_sessions).toHaveLength(1);
+  });
+  it("a finish date re-spreads the pages left; a paused plan stays paused with its pause counted from today", async () => {
+    const f = fakeSupabase({ quran_plans: [planRow({ current_page: 41, status: "paused", paused_on: "2026-10-08" })] });
+    expect(await editQuranPlanCore(f.client, U, "2026-10-12", { kind: "days", days: 30 })).toMatchObject({ ok: true, targetDate: "2026-11-10" });
+    expect(f.tables.quran_plans[0]).toMatchObject({ status: "paused", paused_on: "2026-10-12", plan_set_on: "2026-10-12", plan_set_page: 41, target_date: "2026-11-10", pace_pages_per_day: null });
+  });
+  it("refuses a bad preset and a missing plan without writing", async () => {
+    const f = fakeSupabase({ quran_plans: [planRow({ current_page: 41 })] });
+    expect(await editQuranPlanCore(f.client, U, "2026-10-12", { kind: "custom_pace", pagesPerDay: 0.1 })).toMatchObject({ ok: false });
+    expect(f.tables.quran_plans[0].plan_set_page).not.toBe(41);
+    expect(await editQuranPlanCore(fakeSupabase().client, U, "2026-10-12", { kind: "days", days: 30 })).toMatchObject({ ok: false });
   });
 });
 

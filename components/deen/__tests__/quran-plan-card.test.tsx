@@ -20,6 +20,7 @@ const actions = (): { [K in keyof QuranPlanActions]: ReturnType<typeof vi.fn> } 
   pause: vi.fn().mockResolvedValue(OK),
   resume: vi.fn().mockResolvedValue(OK),
   restart: vi.fn().mockResolvedValue(OK),
+  editPlan: vi.fn().mockResolvedValue(OK),
   startNext: vi.fn().mockResolvedValue(OK),
 });
 const plan = (over: Partial<Extract<QuranPlanView, { kind: "plan" }>> = {}): QuranPlanView => ({
@@ -312,11 +313,11 @@ describe("QuranPlanCard (QURAN-02)", () => {
     expect(screen.getByTestId("quran-today")).toBeInTheDocument();
   });
 
-  it("paused: Restart plan asks first; Cancel does nothing; confirming erases the history and restarts from the start page", async () => {
+  it("paused: Restart plan asks first; Cancel does nothing; confirming erases the plan and goes back to setup to choose a new one", async () => {
     const user = userEvent.setup();
     renderIt(plan({ state: "paused" }));
     await user.click(screen.getByTestId("quran-restart"));
-    expect(screen.getByTestId("quran-restart-confirm-box")).toHaveTextContent("erases every reading logged in this plan");
+    expect(screen.getByTestId("quran-restart-confirm-box")).toHaveTextContent("erases this plan (its pace and finish date) and every reading logged in it");
     expect(a.restart).not.toHaveBeenCalled();
     await user.click(screen.getByTestId("quran-restart-cancel"));
     expect(screen.queryByTestId("quran-restart-confirm-box")).not.toBeInTheDocument();
@@ -324,8 +325,37 @@ describe("QuranPlanCard (QURAN-02)", () => {
     await user.click(screen.getByTestId("quran-restart"));
     await user.click(screen.getByTestId("quran-restart-confirm"));
     expect(a.restart).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("quran-heading")).toHaveTextContent("Khatm 1 · 0% · page 1 of 604");
-    expect(screen.getByTestId("quran-today")).toBeInTheDocument();
+    expect(screen.queryByTestId("quran-heading")).not.toBeInTheDocument();
+    expect(screen.getByTestId("quran-preset-60d")).toBeInTheDocument();
+  });
+
+  it("Edit plan (active or paused): the picker with notes worked out from the pages left, no start-page field; Save sends the new choice and keeps the history", async () => {
+    for (const state of ["active", "paused"] as const) {
+      const user = userEvent.setup();
+      a = actions();
+      const { unmount } = renderIt(plan({ state, currentPage: 305 }));
+      await user.click(screen.getByTestId("quran-edit-plan-open"));
+      const box = screen.getByTestId("quran-edit-plan");
+      expect(box).toHaveTextContent("Your reading so far is kept. The new plan starts today from page 305 (300 pages left).");
+      expect(screen.getByTestId("quran-preset-30d")).toHaveTextContent("about 10 pages a day");
+      expect(screen.queryByLabelText(/I'm on page/)).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("quran-preset-pace"));
+      await user.type(screen.getByLabelText("Pages a day"), "4");
+      await user.click(screen.getByTestId("quran-edit-save"));
+      expect(a.editPlan).toHaveBeenCalledWith({ pagesPerDay: 4 });
+      expect(a.restart).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("quran-edit-plan")).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("Edit plan: Cancel closes the picker and changes nothing", async () => {
+    const user = userEvent.setup();
+    renderIt(plan());
+    await user.click(screen.getByTestId("quran-edit-plan-open"));
+    await user.click(screen.getByTestId("quran-edit-cancel"));
+    expect(screen.queryByTestId("quran-edit-plan")).not.toBeInTheDocument();
+    expect(a.editPlan).not.toHaveBeenCalled();
   });
 
   it("a failed restart puts the paused plan back and says why", async () => {

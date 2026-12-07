@@ -583,37 +583,50 @@ export async function resumeQuranPlanCore(supabase: SupabaseClient, userId: stri
 
 
 /**
- * Restart the open plan (active or paused) from scratch: erases every reading logged against it and starts it again
- * today from its own start page, at its original pace, active, with no paused days. Same plan row and khatm number;
- * earlier finished khatms and logs not tied to this plan are kept. The plan row is reset first, then its logs deleted,
- * so a failed delete leaves a plan that a second Restart finishes cleaning.
+ * Restart: erase the open plan (active or paused) entirely, its settings (pace / finish date) and every reading logged
+ * against it, so the card goes back to setup and a NEW plan can be chosen. The logs go first, then the plan row, so a
+ * failed second step is finished by trying again. Earlier finished khatms and logs not tied to this plan are kept.
  */
-export async function restartQuranPlanCore(supabase: SupabaseClient, userId: string, localDate: string): Promise<CoreResult<{ currentPage: number }>> {
+export async function restartQuranPlanCore(supabase: SupabaseClient, userId: string): Promise<CoreResult> {
   const plan = await getOpenPlanCore(supabase, userId);
   if (!plan) return { ok: false, message: "Start a Quran plan first." };
-  const setup = planSetupFor({ kind: "custom_pace", pagesPerDay: plan.originalPacePagesPerDay }, localDate, plan.startPage);
+  const del = await supabase.from("quran_sessions").delete().eq("user_id", userId).eq("plan_id", plan.id);
+  if (del.error) throw del.error;
+  const { error } = await supabase.from("quran_plans").delete().eq("id", plan.id).eq("user_id", userId).in("status", ["active", "paused"]);
+  if (error) throw error;
+  if (await getOpenPlanCore(supabase, userId)) return { ok: false, message: "Couldn't restart the plan." };
+  return { ok: true };
+}
+
+/**
+ * Edit the open plan's settings mid-way (a new preset: 30/60 days, 6 months, Ramadan, a finish date or a daily pace),
+ * keeping every reading logged so far: the new pace is set up from TODAY at the current bookmark, exactly as a new plan
+ * started on that page would be. A paused plan stays paused (its pause now counts from today, so days before the edit
+ * are never added twice).
+ */
+export async function editQuranPlanCore(supabase: SupabaseClient, userId: string, localDate: string, preset: QuranPlanPreset): Promise<CoreResult<{ targetDate: string | null }>> {
+  const plan = await getOpenPlanCore(supabase, userId);
+  if (!plan) return { ok: false, message: "Start a Quran plan first." };
+  if (plan.currentPage > TOTAL_PAGES) return { ok: false, message: "This khatm is already finished." };
+  const resolved = preset.kind === "ramadan" && !preset.ramadanEnd ? { kind: "ramadan" as const, ramadanEnd: ramadanWindow(localDate).ramadanEnd } : preset;
+  const setup = planSetupFor(resolved, localDate, plan.currentPage);
   if (isPlanSetupError(setup)) return { ok: false, message: setup.error };
   const { data, error } = await supabase
     .from("quran_plans")
     .update({
-      start_date: localDate,
       plan_set_on: localDate,
-      plan_set_page: plan.startPage,
+      plan_set_page: plan.currentPage,
       target_date: setup.targetDate,
       pace_pages_per_day: setup.pacePagesPerDay,
-      current_page: plan.startPage,
-      current_ayah: null,
-      status: "active",
-      paused_on: null,
+      original_pace_pages_per_day: setup.originalPacePagesPerDay,
       paused_days: 0,
+      ...(plan.status === "paused" ? { paused_on: localDate } : {}),
     })
     .eq("id", plan.id)
     .eq("user_id", userId)
     .in("status", ["active", "paused"])
     .select("id");
   if (error) throw error;
-  if (!data || data.length === 0) return { ok: false, message: "Couldn't restart the plan." };
-  const del = await supabase.from("quran_sessions").delete().eq("user_id", userId).eq("plan_id", plan.id);
-  if (del.error) throw del.error;
-  return { ok: true, currentPage: plan.startPage };
+  if (!data || data.length === 0) return { ok: false, message: "Couldn't change the plan." };
+  return { ok: true, targetDate: setup.targetDate };
 }

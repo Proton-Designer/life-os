@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Check, History, Pause, Play, RotateCcw, Undo2 } from "lucide-react";
+import { BookOpen, Check, History, Pause, Play, RotateCcw, SlidersHorizontal, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QuranDailyChart } from "@/components/deen/quran-daily-chart";
@@ -116,23 +116,8 @@ export function QuranPlanCard({ view, actions, todayStr }: { view: QuranPlanView
           onMove={(date) => run(() => actions.moveDate(date))}
           onPause={() => run(() => actions.pause(), patchPlan(() => ({ state: "paused" as const })))}
           onResume={() => run(() => actions.resume(), patchPlan(() => ({ state: "active" as const })))}
-          onRestart={() =>
-            run(
-              () => actions.restart(),
-              patchPlan((p) => ({
-                state: "active" as const,
-                currentPage: p.startPage,
-                currentAyah: null,
-                percent: percentOf(p.startPage),
-                startDate: todayStr,
-                ledger: [],
-                daily: p.daily.map((d) => ({ ...d, pages: 0 })),
-                portionDone: false,
-                last7Days: 0,
-                juzComplete: null,
-              }))
-            )
-          }
+          onRestart={() => run(() => actions.restart(), () => ({ kind: "none" as const }))}
+          onEditPlan={(input) => run(() => actions.editPlan(input))}
           todayStr={todayStr}
         />
       )}
@@ -145,7 +130,22 @@ export function QuranPlanCard({ view, actions, todayStr }: { view: QuranPlanView
   );
 }
 
-function Setup({ todayStr, busy, onStart }: { todayStr: string; busy: boolean; onStart: (input: QuranStartInput, startPage: number) => void }) {
+/**
+ * The plan picker. With `edit` it changes the open plan's settings instead of starting one: the reading so far is kept,
+ * the new pace starts today from the current page (so the "pages a day" notes are worked out from the pages left), and
+ * there is no start-page field and a Cancel.
+ */
+function Setup({
+  todayStr,
+  busy,
+  onStart,
+  edit,
+}: {
+  todayStr: string;
+  busy: boolean;
+  onStart: (input: QuranStartInput, startPage: number) => void;
+  edit?: { fromPage: number; onCancel: () => void };
+}) {
   const [choice, setChoice] = useState<"30d" | "60d" | "6m" | "ramadan" | "date" | "pace">("60d");
   const [date, setDate] = useState("");
   const [pace, setPace] = useState("");
@@ -153,11 +153,14 @@ function Setup({ todayStr, busy, onStart }: { todayStr: string; busy: boolean; o
   const paceNum = Number(pace);
   // Ramadan is only offered in Sha'ban/Ramadan, and its finish is the real end of Ramadan (never "30 days from today" in October).
   const ramadan = ramadanWindow(todayStr);
-  const presets = PRESETS.filter((p) => p.key !== "ramadan" || ramadan.offer).map((p) => ({
-    ...p,
-    doneBy: p.key === "ramadan" && ramadan.ramadanEnd ? ramadan.ramadanEnd : addDaysToDateString(todayStr, p.days - 1),
-  }));
-  const startAtNum = startAt === "" ? 1 : Number(startAt);
+  const pagesLeft = edit ? QURAN_TOTAL_PAGES - edit.fromPage + 1 : QURAN_TOTAL_PAGES;
+  const presets = PRESETS.filter((p) => p.key !== "ramadan" || ramadan.offer).map((p) => {
+    const doneBy = p.key === "ramadan" && ramadan.ramadanEnd ? ramadan.ramadanEnd : addDaysToDateString(todayStr, p.days - 1);
+    const days = Math.max(1, Math.round((Date.parse(doneBy) - Date.parse(todayStr)) / 86_400_000) + 1);
+    const perDay = Math.max(1, Math.ceil(pagesLeft / days));
+    return { ...p, doneBy, note: edit ? `about ${perDay} page${perDay === 1 ? "" : "s"} a day` : p.note };
+  });
+  const startAtNum = edit ? edit.fromPage : startAt === "" ? 1 : Number(startAt);
   const startOk = Number.isInteger(startAtNum) && startAtNum >= 1 && startAtNum <= QURAN_TOTAL_PAGES;
   const valid = startOk && (choice === "date" ? date > todayStr : choice === "pace" ? Number.isFinite(paceNum) && paceNum >= 1 && paceNum <= QURAN_TOTAL_PAGES : true);
 
@@ -167,11 +170,20 @@ function Setup({ todayStr, busy, onStart }: { todayStr: string; busy: boolean; o
   }
 
   return (
-    <div className="flex flex-col gap-4" data-testid="quran-setup">
-      <div>
-        <h3 className="text-sm font-medium">Read the whole Quran</h3>
-        <p className="text-xs text-muted-foreground">Pick a pace. Each day shows the pages to read, and the plan follows you if a day is missed.</p>
-      </div>
+    <div className="flex flex-col gap-4" data-testid={edit ? "quran-edit-plan" : "quran-setup"}>
+      {edit ? (
+        <div>
+          <h3 className="text-sm font-medium">Change your plan</h3>
+          <p className="text-xs text-muted-foreground">
+            Your reading so far is kept. The new plan starts today from page {edit.fromPage} ({pagesLeft} pages left).
+          </p>
+        </div>
+      ) : (
+        <div>
+          <h3 className="text-sm font-medium">Read the whole Quran</h3>
+          <p className="text-xs text-muted-foreground">Pick a pace. Each day shows the pages to read, and the plan follows you if a day is missed.</p>
+        </div>
+      )}
       <div role="radiogroup" aria-label="Plan length" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {presets.map((p) => (
           <button
@@ -220,15 +232,28 @@ function Setup({ todayStr, busy, onStart }: { todayStr: string; busy: boolean; o
           )}
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label htmlFor="quran-start-at" className="text-xs text-muted-foreground">
-          Already reading? I&apos;m on page
-        </label>
-        <Input id="quran-start-at" type="number" min={1} max={QURAN_TOTAL_PAGES} placeholder="1" value={startAt} onChange={(e) => setStartAt(e.target.value)} className="h-8 w-20" />
-      </div>
-      <Button type="button" className="w-full sm:w-auto sm:self-start" disabled={!valid || busy} onClick={submit} data-testid="quran-start">
-        Start plan
-      </Button>
+      {edit ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" className="w-full sm:w-auto" disabled={!valid || busy} onClick={submit} data-testid="quran-edit-save">
+            Save plan
+          </Button>
+          <Button type="button" variant="ghost" className="w-full sm:w-auto" onClick={edit.onCancel} data-testid="quran-edit-cancel">
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="quran-start-at" className="text-xs text-muted-foreground">
+              Already reading? I&apos;m on page
+            </label>
+            <Input id="quran-start-at" type="number" min={1} max={QURAN_TOTAL_PAGES} placeholder="1" value={startAt} onChange={(e) => setStartAt(e.target.value)} className="h-8 w-20" />
+          </div>
+          <Button type="button" className="w-full sm:w-auto sm:self-start" disabled={!valid || busy} onClick={submit} data-testid="quran-start">
+            Start plan
+          </Button>
+        </>
+      )}
     </div>
   );
 }
@@ -248,6 +273,7 @@ function ActivePlan({
   onPause,
   onResume,
   onRestart,
+  onEditPlan,
 }: {
   plan: PlanView;
   busy: boolean;
@@ -263,8 +289,10 @@ function ActivePlan({
   onPause: () => void;
   onResume: () => void;
   onRestart: () => void;
+  onEditPlan: (input: QuranStartInput) => void;
 }) {
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [editingPlan, setEditingPlan] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveDate, setMoveDate] = useState(plan.status?.suggestedDate ?? "");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -303,18 +331,27 @@ function ActivePlan({
         </p>
       ) : null}
 
-      {paused ? (
+      {editingPlan ? (
+        <div className="rounded-lg border border-border/40 p-3">
+          <Setup
+            todayStr={todayStr}
+            busy={busy}
+            onStart={(input) => (setEditingPlan(false), onEditPlan(input))}
+            edit={{ fromPage: here, onCancel: () => setEditingPlan(false) }}
+          />
+        </div>
+      ) : paused ? (
         <div className="flex flex-col gap-2 rounded-lg border border-border/40 p-3" data-testid="quran-paused">
           <p className="text-sm">Plan paused. Paused days don&apos;t count against you.</p>
           {confirmRestart ? (
             <div className="flex flex-col gap-2" role="group" aria-label="Confirm restart" data-testid="quran-restart-confirm-box">
               <p className="text-sm">
-                Restart Khatm {plan.khatmNumber} from page {plan.startPage}? This erases every reading logged in this plan and can&apos;t be undone.
+                Restart from scratch? This erases this plan (its pace and finish date) and every reading logged in it, then you set up a new plan. This can&apos;t be undone.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => (setConfirmRestart(false), onRestart())} data-testid="quran-restart-confirm">
                   <RotateCcw className="size-3.5" aria-hidden />
-                  Erase and restart
+                  Erase and start over
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmRestart(false)} data-testid="quran-restart-cancel">
                   Cancel
@@ -362,7 +399,7 @@ function ActivePlan({
         </div>
       )}
 
-      {s && !paused ? (
+      {s && !paused && !editingPlan ? (
         <div className="flex flex-col gap-1.5 text-sm" data-testid="quran-status" data-kind={s.kind}>
           <p>
             {s.kind === "on_track" ? "On track" : s.kind === "behind" ? `${s.pages} page${s.pages === 1 ? "" : "s"} behind${s.days ? ` (about ${s.days} day${s.days === 1 ? "" : "s"})` : ""}` : `${s.pages} page${s.pages === 1 ? "" : "s"} ahead`}
@@ -415,6 +452,10 @@ function ActivePlan({
           <button type="button" className="inline-flex items-center gap-1 underline underline-offset-2 disabled:opacity-50" onClick={onUndo} disabled={busy} data-testid="quran-undo">
             <Undo2 className="size-3" aria-hidden />
             Undo last log
+          </button>
+          <button type="button" className="inline-flex items-center gap-1 underline underline-offset-2 disabled:opacity-50" onClick={() => setEditingPlan(true)} disabled={busy || editingPlan} data-testid="quran-edit-plan-open">
+            <SlidersHorizontal className="size-3" aria-hidden />
+            Edit plan
           </button>
           {!paused ? (
             <button type="button" className="inline-flex items-center gap-1 underline underline-offset-2 disabled:opacity-50" onClick={onPause} disabled={busy} data-testid="quran-pause">

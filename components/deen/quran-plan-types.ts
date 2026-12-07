@@ -85,7 +85,9 @@ export type QuranPlanActions = {
   moveDate(newDate: string | null): Promise<QuranActionResult>;
   pause(): Promise<QuranActionResult>;
   resume(): Promise<QuranActionResult>;
-  /** Erase this plan's reading history and start it again today. */
+  /** Erase this plan (its settings and every reading logged in it); the card goes back to setup. */
   restart(): Promise<QuranActionResult>;
+  /** Change the plan's pace / finish date mid-way, keeping the history. */
+  editPlan(input: QuranStartInput): Promise<QuranActionResult>;
   startNext(): Promise<QuranActionResult>;
 };
